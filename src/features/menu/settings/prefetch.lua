@@ -1,4 +1,5 @@
 local ButtonDialog = require('ui/widget/buttondialog')
+local InputDialog = require('ui/widget/inputdialog')
 local UIManager = require('ui/uimanager')
 local Notification = require('shared/widgets/notification')
 local EntryPaths = require('domains/utils/entry_paths')
@@ -9,6 +10,52 @@ local T = require('ffi/util').template
 
 -- **Prefetch** - Download the next N entries (from Unread or Starred) in the background.
 local Prefetch = {}
+
+
+---Show prefetch count configuration dialog
+---@param settings MinifluxSettings Settings instance
+---@param refresh_callback? function Optional callback to refresh the menu after saving
+---@return nil
+function Prefetch.showDialog(settings, refresh_callback)
+    local current_prefetch_count = tostring(settings.prefetch_count)
+
+    local count_dialog
+    count_dialog = InputDialog:new({
+        title = _('Prefetch count'),
+        input = current_prefetch_count,
+        input_type = 'number',
+        buttons = {
+            {
+                {
+                    text = _('Cancel'),
+                    callback = function()
+                        UIManager:close(count_dialog)
+                    end,
+                },
+                {
+                    text = _('Save'),
+                    is_enter_default = true,
+                    callback = function()
+                        local new_count = tonumber(count_dialog:getInputText())
+                        if new_count and new_count > 0 then
+                            settings.prefetch_count = new_count
+                            UIManager:close(count_dialog)
+                            Notification:success(_('Prefetch saved'))
+                            -- Refresh the menu to show updated limit
+                            if refresh_callback then
+                                refresh_callback()
+                            end
+                        else
+                            Notification:warning(_('Please enter a valid number greater than 0'))
+                        end
+                    end,
+                },
+            },
+        },
+    })
+    UIManager:show(count_dialog)
+    count_dialog:onShowKeyboard()
+end
 
 ---Get the menu item (needs plugin for entries + settings)
 ---@param plugin Miniflux
@@ -30,14 +77,10 @@ function Prefetch.getMenuItem(plugin)
                 {
                     text = n == 0 and _('Prefetch count: 0 (off)') or T(_('Prefetch count: %1'), n),
                     keep_menu_open = true,
-                    sub_item_table_func = function()
-                        return {
-                            { text = _('0 (off)'), keep_menu_open = true, callback = function(tm) plugin.settings.prefetch_count = 0; plugin.settings:save(); Notification:info(_('Prefetch: off')); if tm and tm.updateItems then tm:updateItems() end end },
-                            { text = _('1'), keep_menu_open = true, callback = function(tm) plugin.settings.prefetch_count = 1; plugin.settings:save(); Notification:info(T(_('Prefetch count: %1'), 1)); if tm and tm.updateItems then tm:updateItems() end end },
-                            { text = _('2'), keep_menu_open = true, callback = function(tm) plugin.settings.prefetch_count = 2; plugin.settings:save(); Notification:info(T(_('Prefetch count: %1'), 2)); if tm and tm.updateItems then tm:updateItems() end end },
-                            { text = _('3'), keep_menu_open = true, callback = function(tm) plugin.settings.prefetch_count = 3; plugin.settings:save(); Notification:info(T(_('Prefetch count: %1'), 3)); if tm and tm.updateItems then tm:updateItems() end end },
-                            { text = _('5'), keep_menu_open = true, callback = function(tm) plugin.settings.prefetch_count = 5; plugin.settings:save(); Notification:info(T(_('Prefetch count: %1'), 5)); if tm and tm.updateItems then tm:updateItems() end end },
-                        }
+                    callback = function(touchmenu_instance)
+                        Prefetch.showDialog(plugin.settings, function()
+                            touchmenu_instance:updateItems()
+                        end)
                     end,
                 },
             }
