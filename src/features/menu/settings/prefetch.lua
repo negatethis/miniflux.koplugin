@@ -46,14 +46,41 @@ function Prefetch.getMenuItem(plugin)
                     text = _('From Unread'),
                     keep_menu_open = true,
                     callback = function()
-                        Prefetch.run(plugin, 'unread', n)
+                        Prefetch.run(plugin, { type = 'unread' }, n)
                     end,
                 })
                 table.insert(items, {
                     text = _('From Starred'),
                     keep_menu_open = true,
                     callback = function()
-                        Prefetch.run(plugin, 'starred', n)
+                        Prefetch.run(plugin, { type = 'starred' }, n)
+                    end,
+                })
+                table.insert(items, {
+                    text = _('From Category'),
+                    keep_menu_open = true,
+                    sub_item_table_func = function()
+                        local categories = plugin.categories:getCategories({
+                            dialogs = {
+                                loading = { text = _('Loading categories...') },
+                                error = { text = _('Failed to fetch categories'), timeout = 5 }
+                            }
+                        })
+
+                        local category_menu_items = {}
+
+                        if categories then
+                            for i, t in ipairs(categories) do
+                                category_menu_items[i] = {
+                                    text = t.title,
+                                    callback = function()
+                                        Prefetch.run(plugin, { type = 'categories', id = t.id }, n)
+                                    end
+                                }
+                            end
+                        end
+
+                        return category_menu_items
                     end,
                 })
             end
@@ -64,7 +91,7 @@ end
 
 ---Run prefetch: fetch list, filter not-downloaded, take first N, batch download
 ---@param plugin Miniflux
----@param source 'unread'|'starred'
+---@param source table
 ---@param n number
 function Prefetch.run(plugin, source, n)
     if not NetworkMgr:isOnline() then
@@ -72,7 +99,11 @@ function Prefetch.run(plugin, source, n)
         return
     end
     local entries, err
-    if source == 'unread' then
+    if source.type == 'categories' then
+        entries, err = plugin.categories:getEntriesByCategory(source.id, {
+            dialogs = { loading = { text = _('Loading entries...') } },
+        })
+    elseif source.type == 'unread' then
         entries, err = plugin.entries:getUnreadEntries({
             dialogs = { loading = { text = _('Loading unread...') } },
         })
